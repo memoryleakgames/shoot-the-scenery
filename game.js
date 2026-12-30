@@ -102,10 +102,10 @@ function fetchArt(names, tick) {
 const mats = {}, mat = c => mats[c] ||= new T.MeshLambertMaterial({color:c});
 const cardMat = new T.MeshLambertMaterial({map:tex._card}), rimMat = new T.MeshLambertMaterial({color:'#6b5a4a'}), inkMat = new T.MeshBasicMaterial({color:'#2b2230'});
 // foam and drops are inked like everything else: a black edge and halftone dots on the shaded side
-const inked = (o,ink = 'vec3(.07,.05,.06)') => { const m = new T.MeshLambertMaterial(o); m.onBeforeCompile = s => { breathe(s); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>',`float rim = dot(normalize(normal),normalize(vViewPosition)), low = .5-normal.y*.5-normal.x*.25;
+const inked = (o,ink = 'vec3(.07,.05,.06)',edge = '.36,.46') => { const m = new T.MeshLambertMaterial(o); m.onBeforeCompile = s => { breathe(s); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>',`float rim = dot(normalize(normal),normalize(vViewPosition)), low = .5-normal.y*.5-normal.x*.25;
   vec2 dq = fract(mat2(.707,-.707,.707,.707)*gl_FragCoord.xy/6.)-.5; outgoingLight = mix(outgoingLight,outgoingLight*.62,step(length(dq),clamp((low-.42)*1.1,0.,.5)));
-  outgoingLight = mix(${ink},outgoingLight,smoothstep(.36,.46,rim));
-#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'inked'+ink; return m; };
+  outgoingLight = mix(${ink},outgoingLight,smoothstep(${edge},rim));
+#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'inked'+ink+edge; return m; };
 const box = (w,h,d,c) => new T.Mesh(new T.BoxGeometry(w,h,d), c.isMaterial ? c : mat(c));
 const cyl = (r,h,c,r2=r) => new T.Mesh(new T.CylinderGeometry(r2,r,h,16), mat(c));
 const ball = (r,c) => new T.Mesh(new T.SphereGeometry(r,16,12), mat(c));
@@ -467,7 +467,7 @@ function chains(dt) {
 let shots = [], bits = [], cur = 0, slow = false, cine = null, lastShot = null, kick = 0;
 const up3 = v3(0,1,0), tmp = v3(0,0,0), A1 = v3(0,0,0), B1 = v3(0,0,0);
 // ammo: painted wraps on solid shapes, inked along the edge like the town. flat = no edge ink, for boxes and discs whose paint already has it
-const print = (n,c = '#ffffff') => inked({map:tex[n],color:c,emissive:c,emissiveMap:tex[n],emissiveIntensity:.22}), solid = c => inked({color:c,emissive:c,emissiveIntensity:.18}), flat = (t,c = '#ffffff') => new T.MeshLambertMaterial({map:t,color:c,emissive:c,emissiveMap:t,emissiveIntensity:.22});
+const print = (n,c = '#ffffff',edge) => inked({map:tex[n],color:c,emissive:c,emissiveMap:tex[n],emissiveIntensity:.22},undefined,edge), solid = c => inked({color:c,emissive:c,emissiveIntensity:.18}), flat = (t,c = '#ffffff') => new T.MeshLambertMaterial({map:t,color:c,emissive:c,emissiveMap:t,emissiveIntensity:.22});
 const discMat = flat(tex.a_disc), swirlMat = print('a_jaw'), diceTex = [], diceMats = [1,6,3,4,2,5].map(n => { const t = tex.a_dice.clone(); t.repeat.set(.3,.45); t.offset.set((n-1)%3/3+.0167,n > 3 ? .025 : .525); diceTex.push(t); return flat(t); });
 const orb = (r,m) => { const b = new T.Mesh(new T.SphereGeometry(r,24,16),m); b.rotation.z = .25; return b; };
 // a tube along the way it flies: profile is [distance from the nose, radius]
@@ -477,19 +477,20 @@ const stripeMat = canvasTex(32,128,(x) => { for (let i=0;i<8;i++) { x.fillStyle 
 const POPC = ['#d9423a','#ffd23f','#4f9a4a','#4fa3d8','#ff8b3d','#a45fd0'];
 function trailMesh(color, len, r) { const g = new T.CylinderGeometry(r*.1,r,len,8,1,true); g.rotateX(-Math.PI/2); g.translate(0,0,-len/2); const p = g.attributes.position, c = new T.Color(color), a = []; for (let i=0;i<p.count;i++) a.push(c.r,c.g,c.b,Math.max(0,1+p.getZ(i)/len)*.55); g.setAttribute('color',new T.Float32BufferAttribute(a,4)); return new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})); }
 // every toy fires something with its own shape. +z is the way it flies.
+const THIN = '.12,.2'; // long shots are filmed from behind, where the usual ink line would swallow the whole wrap
 const AMMO = {
   t_pistol:() => orb(.105,print('a_ball')),
   t_six:i => orb(.15,print('a_pop',POPC[i%6])),
   t_belt:() => new T.Mesh(new T.BoxGeometry(.25,.25,.25),diceMats),
-  t_sniper:() => { const m = print('a_slug'); m.side = T.DoubleSide; return group(lathe([[0,.002],[.03,.022],[.09,.045],[.18,.068],[.3,.086],[.44,.094],[.5,.095],[.51,.102],[1.02,.104],[1.03,.092],[1.06,.092],[1.07,.108],[1.12,.108],[1.121,.001]],m)); },
-  t_rifle:() => { const m = print('a_note'); m.side = T.DoubleSide; return group(lathe([[0,.04],[.01,.078],[.6,.082],[.61,.04],[.611,.001]],m), at(cyl(.036,.02,'#2b2b38'),0,0,-.004)); },
+  t_sniper:() => { const m = print('a_slug',undefined,THIN); m.side = T.DoubleSide; return group(lathe([[0,.003],[.02,.022],[.08,.05],[.17,.076],[.28,.098],[.4,.112],[.46,.115],[.61,.115],[.617,.106],[.648,.106],[.655,.115],[.76,.115],[.86,.092],[.861,.001]],m)); },
+  t_rifle:() => { const m = print('a_note',undefined,THIN); m.side = T.DoubleSide; return group(lathe([[0,.04],[.01,.078],[.6,.082],[.61,.04],[.611,.001]],m), at(cyl(.036,.02,'#2b2b38'),0,0,-.004)); },
   t_pop:() => { const g = group(orb(.3,print('a_party'))), gold = solid('#f2b01e'); for (const s of [-1,1]) { const l = new T.Mesh(new T.TorusGeometry(.11,.036,8,18),gold); l.rotation.z = s*.5; l.scale.set(1,.72,1); g.add(at(l,s*.12,.36,0)); const e = box(.05,.2,.02,gold); e.rotation.z = s*.7; g.add(at(e,s*.16,.24,.12)); } g.add(at(new T.Mesh(new T.SphereGeometry(.055,12,8),solid('#e8432e')),0,.32,0)); return g; },
   t_soda:() => { const b = new T.Mesh(new T.CylinderGeometry(.17,.17,.52,20,1,true),new T.MeshLambertMaterial({map:tex.g_soda_label})); const tin = solid('#c9ccd4'), c = (a,h,b2) => new T.Mesh(new T.CylinderGeometry(b2,a,h,20),tin), tab = box(.07,.012,.13,solid('#e8432e')); return group(b,at(c(.17,.05,.14),0,.285,0),at(c(.14,.05,.17),0,-.285,0),at(tab,0,.316,.01)); },
   t_disc:() => { const m = new T.Mesh(new T.CylinderGeometry(.36,.36,.04,32),[mat('#2b2b38'),discMat,discMat]); return group(m); },
   t_band:() => { const m = solid('#e8432e'), r = new T.Mesh(new T.TorusGeometry(.2,.042,10,30),m), k = box(.1,.1,.12,print('a_fletch')); r.rotation.x = Math.PI/2; r.scale.set(.55,1.9,1); return group(r,at(k,0,0,-.38)); },
   t_water:() => { const m = new T.Mesh(new T.SphereGeometry(.12,14,10),waterMat); m.scale.set(.8,.8,2.4); return group(m); },
   t_sling:() => orb(.24,swirlMat),
-  t_bow:() => { const L = 1.35, b = new T.Mesh(new T.CylinderGeometry(.045,.045,L,12),print('a_shaft')), n = new T.Mesh(new T.CylinderGeometry(.06,.06,.12,12),solid('#f2b01e')), c = new T.Mesh(new T.CylinderGeometry(.2,.05,.16,20,1),solid('#1f8a86')), lip = new T.Mesh(new T.TorusGeometry(.19,.022,8,24),solid('#1f8a86')); for (const m of [b,n,c]) m.rotation.x = Math.PI/2; const g = group(at(b,0,0,-L/2-.1),at(n,0,0,-.17),at(c,0,0,-.05),at(lip,0,0,.03)); const s = new T.Shape([[0,0],[.17,-.06],[.19,-.36],[0,-.3]].map(q => new T.Vector2(...q))), fg = new T.ExtrudeGeometry(s,{depth:.018,bevelEnabled:false}), uv = fg.attributes.uv, po = fg.attributes.position; for (let i=0;i<uv.count;i++) uv.setXY(i,-po.getY(i)/.36,1-po.getX(i)/.19); const fm = [flat(tex.a_fletch),new T.MeshLambertMaterial({color:'#c79a62'})]; [0,2.1,4.2].forEach(r => { const f = new T.Mesh(fg,fm), h = group(f); f.rotation.x = Math.PI/2; f.position.set(.035,.009,0); h.rotation.z = r+1.57; g.add(at(h,0,0,-L+.3)); }); return g; },
+  t_bow:() => { const L = 1.35, b = new T.Mesh(new T.CylinderGeometry(.045,.045,L,12),print('a_shaft',undefined,THIN)), n = new T.Mesh(new T.CylinderGeometry(.06,.06,.12,12),solid('#f2b01e')), c = new T.Mesh(new T.CylinderGeometry(.2,.05,.16,20,1),solid('#1f8a86')), lip = new T.Mesh(new T.TorusGeometry(.19,.022,8,24),solid('#1f8a86')); for (const m of [b,n,c]) m.rotation.x = Math.PI/2; const g = group(at(b,0,0,-L/2-.1),at(n,0,0,-.17),at(c,0,0,-.05),at(lip,0,0,.03)); const s = new T.Shape([[0,0],[.17,-.06],[.19,-.36],[0,-.3]].map(q => new T.Vector2(...q))), fg = new T.ExtrudeGeometry(s,{depth:.018,bevelEnabled:false}), uv = fg.attributes.uv, po = fg.attributes.position; for (let i=0;i<uv.count;i++) uv.setXY(i,-po.getY(i)/.36,1-po.getX(i)/.19); const fm = [flat(tex.a_fletch),new T.MeshLambertMaterial({color:'#c79a62'})]; [0,2.1,4.2].forEach(r => { const f = new T.Mesh(fg,fm), h = group(f); f.rotation.x = Math.PI/2; f.position.set(.035,.009,0); h.rotation.z = r+1.57; g.add(at(h,0,0,-L+.3)); }); return g; },
 };
 const waterMat = solid('#4cc9ea'), protos = {};
 function shotMesh(t, i = 0) {
@@ -531,7 +532,7 @@ function fire(power = 1) {
   if (t.water) { jet = {t,muzzle,base,speed,off:muzzleAt(0).sub(muzzle)}; for (let j=spurts-1;j>=0;j--) spurt(j/t.rate); if (slow && !cine && freshJet) startCine(lastShot,far); freshJet = false; }
   else for (let i=0;i<(t.pellets||1);i++) {
     const v = base.clone(); if (t.spread && (i || !t.pellets)) v.x += rnd(-1,1)*t.spread, v.y += rnd(-1,1)*t.spread, v.z += rnd(-.5,.5)*t.spread;
-    const p = {toy:t, mesh:shotMesh(t,i), pos:muzzle.clone(), start:muzzle.clone(), vel:v.normalize().multiplyScalar(speed), age:0, spin:0, left:t.bounce||0, thru:t.thru, power, skip:new Set(), offset:scoped ? v3(0,0,0) : muzzleAt(i).sub(muzzle), k0:SIZE0[t.art], far0:scoped ? 1 : 0};
+    const p = {toy:t, mesh:shotMesh(t,i), pos:muzzle.clone(), start:muzzle.clone(), vel:v.normalize().multiplyScalar(speed), age:0, spin:0, roll:0, n:i, left:t.bounce||0, thru:t.thru, power, skip:new Set(), offset:scoped ? v3(0,0,0) : muzzleAt(i).sub(muzzle), k0:SIZE0[t.art], far0:scoped ? 1 : 0};
     scene.add(p.mesh); shots.push(p); place(p); if (i === 0) { lastShot = p; if (slow && !cine) startCine(p,far); }
   }
   while (shots.length > 150) shots.shift().mesh.removeFromParent();
@@ -543,7 +544,7 @@ function fire(power = 1) {
 const SQUIRT = .5; let jet = null, jetN = 0, blobN = 0, flowT = 0, flowA = 0, spurts = 1, freshJet = false, tipAt = null;
 function spurt(late) {
   const {t,muzzle,base,speed,off} = jet, w = blobN/t.rate, v = base.clone(); v.x += Math.sin(w*13)*.005+rnd(-1,1)*t.spread; v.y += Math.sin(w*19)*.004+rnd(-1,1)*t.spread; v.normalize().multiplyScalar(speed);
-  const p = {toy:t, mesh:shotMesh(t), pos:muzzle.clone(), start:muzzle.clone(), vel:v, age:0, spin:0, left:0, thru:0, power:1, skip:new Set(), offset:off.clone(), k0:0, far0:0, jet:jetN, seq:blobN++, late};
+  const p = {toy:t, mesh:shotMesh(t), pos:muzzle.clone(), start:muzzle.clone(), vel:v, age:0, spin:0, roll:0, left:0, thru:0, power:1, skip:new Set(), offset:off.clone(), k0:0, far0:0, jet:jetN, seq:blobN++, late};
   p.mesh.visible = false; scene.add(p.mesh); shots.push(p); place(p); lastShot = p;
 }
 function flow(dt) { // dt runs slow in slow motion, and so does the stream
@@ -578,13 +579,17 @@ function splash(p, q) { // where it lands: a few drops, and a dark patch on the 
 }
 // drawn at the size that fits the barrel, then full size once it is clear
 const SIZE0 = {t_pistol:.32,t_six:.18,t_belt:.17,t_sniper:.36,t_disc:.46,t_band:.4,t_water:.3,t_sling:.19,t_bow:.34,t_rifle:.24,t_pop:.26,t_soda:.39};
-function place(p) { p.mesh.position.copy(p.pos); if (p.k0) { const f = p.pos.distanceTo(p.start)/5; p.mesh.scale.setScalar(p.k0+(1-p.k0)*Math.min(1,f)); if (f >= 1) p.k0 = 0; } if (p.offset && !p.rest) { const k = 1-p.pos.distanceTo(p.start)/9; if (k > 0) p.mesh.position.addScaledVector(p.offset,k); else p.offset = null; } if (p.far0) { p.mesh.visible = p.pos.distanceTo(p.start) > 12 || !!p.rest || !!cine; if (p.mesh.visible) p.far0 = 0; } if (!p.rest) { tmp.copy(p.pos).add(p.vel); if (p.vel.lengthSq() > .5) p.mesh.lookAt(tmp); const b = p.mesh.children[0], a = p.toy.art; if (a === 't_disc') { b.rotation.y = p.spin; b.rotation.z = .22; } else if (a === 't_belt') b.rotation.set(p.spin*1.3,p.spin*.8,0); else if (a === 't_sling') b.rotation.x = p.spin*.7; else if (a === 't_pop') b.rotation.x = p.spin*.4; else if (a === 't_soda') { b.rotation.x = p.fizz > 0 ? 1.57 : p.spin*.6; } else if (a === 't_band') { b.scale.set(1+.35*Math.sin(p.spin*2.2),1,1-.22*Math.sin(p.spin*2.2)); b.rotation.z = p.spin*.5; } }
+// Slow motion spin, in radians per second of SCREEN time, so a shot turns at the same pace however far it has to go.
+// +z points down range: a positive roll is clockwise from behind, like a rifled barrel. A negative flip is backspin. Six-barrel balls each get their own way round.
+// Everything here only turns during slow motion, apart from the arrow, whose lazy roll is always on.
+const ROLL = {t_sniper:7, t_rifle:8.5, t_pistol:6, t_six:5, t_bow:2.6, t_disc:3, t_band:4.5}, TUMBLE = [[-1,0,0],[.3,1,.2],[1,.2,-.3],[-.4,-1,.3],[-.6,.5,1],[.7,-.6,-.8]].map(a => v3(...a).normalize());
+function place(p) { p.mesh.position.copy(p.pos); if (p.k0) { const f = p.pos.distanceTo(p.start)/5; p.mesh.scale.setScalar(p.k0+(1-p.k0)*Math.min(1,f)); if (f >= 1) p.k0 = 0; } if (p.offset && !p.rest) { const k = 1-p.pos.distanceTo(p.start)/9; if (k > 0) p.mesh.position.addScaledVector(p.offset,k); else p.offset = null; } if (p.far0) { p.mesh.visible = p.pos.distanceTo(p.start) > 12 || !!p.rest || !!cine; if (p.mesh.visible) p.far0 = 0; } if (!p.rest) { tmp.copy(p.pos).add(p.vel); if (p.vel.lengthSq() > .5) p.mesh.lookAt(tmp); const b = p.mesh.children[0], a = p.toy.art; if (a === 't_disc') { b.rotation.set(0,p.spin+p.roll,.22,'ZYX'); } else if (a === 't_sniper' || a === 't_rifle') b.rotation.z = p.roll; else if (a === 't_bow') b.rotation.z = p.roll+p.spin*.2; else if (a === 't_pistol') b.rotation.x = -p.roll; else if (a === 't_six') { if (p.roll) b.quaternion.setFromAxisAngle(TUMBLE[p.n%6],p.roll); } else if (a === 't_belt') b.rotation.set(p.spin*1.3,p.spin*.8,0); else if (a === 't_sling') b.rotation.x = p.spin*.7; else if (a === 't_pop') b.rotation.x = p.spin*.4; else if (a === 't_soda') { b.rotation.x = p.fizz > 0 ? 1.57 : p.spin*.6; } else if (a === 't_band') { const w = p.spin*2.2+p.roll*1.6; b.scale.set(1+.35*Math.sin(w),1,1-.22*Math.sin(w)); b.rotation.set(Math.sin(p.roll*.9)*.35,Math.sin(p.roll*.6)*.25,p.spin*.5+p.roll*.5); } }
   const tr = p.mesh.children[1]; if (tr) tr.visible = !cine && !p.rest && !p.spent && p.pos.distanceTo(p.start) > (p.toy.art === 't_sniper' ? 5 : 1.5); }
 function moveShots(dt) {
   for (let i=shots.length-1;i>=0;i--) {
     const p = shots[i]; p.age += dt; if (p.held?.going) { p.held = null; p.rest = 0; p.spent = 1; p.age = 10; p.vel.set(0,0,0); } if (p.perch && !p.perch.up) { p.perch = null; p.rest = 0; p.spent = 1; p.age = 10; p.vel.set(0,0,0); } if (p.fizz > 0 && p.mesh.parent === scene) fizzle(p,dt); if (p.age > (p.toy.water ? 3 : 14)) p.dead = 1;
     let left = p.late || dt; p.late = 0; if (p.toy.water) p.mesh.visible = !!cine && cine.p === p; const prev = v3(0,0,0);
-    while (left > 1e-6 && !p.rest && !p.dead) { const h = Math.min(left,1/60); left -= h; stepShot(p,h); p.spin += h*14; prev.copy(p.pos); p.pos.addScaledVector(p.vel,h);
+    while (left > 1e-6 && !p.rest && !p.dead) { const h = Math.min(left,1/60); left -= h; stepShot(p,h); p.spin += h*14; if (cine && ROLL[p.toy.art]) p.roll += h*ROLL[p.toy.art]/cine.pace; prev.copy(p.pos); p.pos.addScaledVector(p.vel,h);
       if (!p.spent && !p.toy.water) for (const r of ropes) if (!r.gone && segDist(prev,p.pos,r.a,r.b) < .2) r.cut();
       if (p.toy.blast) for (const c of cuts) if (c.on && c.kind !== 'fixed' && !p.dead) { tmp.copy(c.pos); tmp.y += c.g.y0+c.g.h*.5; if (c.g.h < 2 && tmp.distanceTo(p.pos) < .4+c.g.h*.35) hit(p,{c,x:0,y:c.g.y0+c.g.h*.5,p:p.pos.clone()}); } // a fat ball does not need to be neat
       let q, n = 0; while (!p.rest && !p.dead && n++ < 6 && (q = trace(prev,p.pos,p.skip,p))) { const end = p.pos.clone(); hit(p,q); if (p.flew) { p.flew = 0; prev.copy(q.p); p.pos.copy(end); } else break; }
@@ -687,7 +692,7 @@ function burst(pos, color, n, dir, s = 1) { for (let i=0;i<n;i++) { const m = ne
 function moveBits(dt) { for (let i=bits.length-1;i>=0;i--) { const b = bits[i]; b.t -= dt; b.v.y -= 9*dt*(b.s < 1 ? .3 : 1); b.m.position.addScaledVector(b.v,dt); b.m.rotation.x += dt*9; b.m.rotation.y += dt*6; b.m.scale.setScalar(Math.max(.01,Math.min(1,b.t*2))*b.s); if (b.t <= 0) { b.m.material.dispose(); b.m.removeFromParent(); bits.splice(i,1); } } }
 
 // ---------------------------------------------------------------- slow motion
-function startCine(p, reach = 30) { cine = {p, t:0, scale:Math.min(.5,Math.max(.05,(Math.max(4,reach)/p.vel.length())/2.6)), pos:cam.position.clone(), look:p.pos.clone().addScaledVector(p.vel,.05)}; document.body.classList.add('cine'); release3(); }
+function startCine(p, reach = 30) { cine = {p, t:0, scale:Math.min(.5,Math.max(.05,(Math.max(4,reach)/p.vel.length())/2.6)), pos:cam.position.clone(), look:p.pos.clone().addScaledVector(p.vel,.05)}; cine.pace = cine.scale; document.body.classList.add('cine'); release3(); }
 function impactCine(q, p, c) {
   if (cine.focus && cine.chained) return; // already following a chain reaction
   const back = p.vel.clone().setY(0).normalize().multiplyScalar(-1); cine.hitAt = cine.t; cine.at = q.clone(); cine.back = back; cine.side = v3(0,1,0).cross(back); if (cine.side.dot(q.clone().sub(HOME)) > 0 !== q.x > 0) cine.flip = 1;
@@ -698,11 +703,12 @@ function impactCine(q, p, c) {
 function focus(pos, secs, off, now) { if (!cine) return; cine.focus = pos; cine.off = off; cine.hitAt ??= cine.t; cine.from = cine.t+(cine.chained || now ? 0 : 1.1); cine.end = cine.from+secs; cine.chained = 1; }
 function endCine() { cine = null; document.body.classList.remove('cine'); }
 const OPEN = () => { const s = new Set(cuts); s.open = 1; return s; }; // the movie camera sees past cutouts and boards
+const ROUND = {t_sniper:1, t_rifle:1, t_bow:1}; // long shots: filmed further round, so the turning wrap is in view
 function runCine(dt) {
   const c = cine, p = c.p; c.t += dt; let want, look;
   if (c.focus && c.t > c.from) { look = c.focus().clone(); want = look.clone().add(c.off); c.scale += (.6-c.scale)*Math.min(1,dt*3); }
   else if (c.at) { const k = c.t-c.hitAt, a = .35+c.turn*Math.min(2.2,k); look = c.at; want = c.at.clone().addScaledVector(c.back,c.wide*Math.cos(a)).addScaledVector(c.side,c.wide*Math.sin(a)*(c.flip ? -1 : 1)).add(v3(0,c.wide*.22,0)); if (k > .9) c.scale += (.42-c.scale)*Math.min(1,dt*2); }
-  else { const d = p.vel.clone().normalize(), s = v3(0,0,0).crossVectors(d,up3).normalize(); look = p.pos.clone().addScaledVector(d,2.4); want = p.pos.clone().addScaledVector(d,-2.1).addScaledVector(s,.6).add(v3(0,.42,0)); if (p.dead || p.rest || c.t > 7) c.end ??= c.t+.5; }
+  else { const d = p.vel.clone().normalize(), s = v3(0,0,0).crossVectors(d,up3).normalize(); const [ahead,back,side,high] = p.toy.art in ROUND ? cam.aspect > 1 ? [2,1.7,1,.5] : [2,1.7,.3,1] : [2.4,2.1,.6,.42]; look = p.pos.clone().addScaledVector(d,ahead); want = p.pos.clone().addScaledVector(d,-back).addScaledVector(s,side).add(v3(0,high,0)); if (p.dead || p.rest || c.t > 7) c.end ??= c.t+.5; }
   want.y = Math.max(.5,want.y); want.z = Math.min(want.z,8);
   const w = trace(look.clone().addScaledVector(want.clone().sub(look).normalize(),.4), want, OPEN()); if (w && c.at) want.copy(w.p).lerp(look,.12); // never film from inside a building
   c.pos.lerp(want,1-Math.exp(-dt*(c.hitAt === undefined ? 14 : 5))); c.look.lerp(look,1-Math.exp(-dt*10));
