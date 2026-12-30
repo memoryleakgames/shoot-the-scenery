@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Shoot the Scenery · MemoryLeak Games</title>
+<meta name="description" content="A free toy shooting gallery. Pick one of twelve toys and wreck a Western town, a city, a space colony or the backyard. No timer, no levels, unlimited shots.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://memoryleakgames.com/shoot-the-scenery/">
+<meta property="og:title" content="Shoot the Scenery">
+<meta property="og:description" content="Twelve toys. Unlimited shots. Pick a place and be unreasonable in it.">
+<meta property="og:image" content="https://memoryleakgames.com/shoot-the-scenery/images/social-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shoot the Scenery: a Western town, a city and a space colony, all exploding">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#22AA3A">
+<link rel="canonical" href="https://memoryleakgames.com/shoot-the-scenery/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:Rubik;src:url(font/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{--paper:#FAF7F0;--beige:#EFE7D3;--ink:#1E2328;--slime:#22AA3A;--sun:#FFC845}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#2C343D;color:var(--ink);font:500 15px/1.35 Rubik,system-ui,sans-serif;color-scheme:light;-webkit-text-size-adjust:100%}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:700 15px/1.2 Rubik,system-ui,sans-serif;color:#000;background:var(--paper);border:3px solid #000;border-radius:0;min-height:46px;padding:6px 14px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:3px 3px 0 #000}
+button:not(:disabled):active,#thumbs .on{transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.go{background:var(--slime)}
+h1,h2{font-weight:800;line-height:1.1}
+.top,#dock,#thumbs{zoom:var(--ml-zoom,1)}
+.top{position:fixed;top:calc(10px + env(safe-area-inset-top) + var(--ml-safe,0px));left:calc(10px + env(safe-area-inset-left) + var(--ml-safe,0px))}
+#menuBtn{display:flex;gap:12px;align-items:center}#menuBtn b{font-size:17px;font-weight:800}#finds{font-weight:500}
+#dock{position:fixed;left:calc(10px + env(safe-area-inset-left) + var(--ml-safe,0px));bottom:calc(14px + env(safe-area-inset-bottom) + var(--ml-safe,0px));display:flex;gap:12px;align-items:flex-end}
+#thumbs{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:none;gap:14px;align-items:flex-end}body.touch #thumbs{display:flex}
+#thumbs button{touch-action:none;-webkit-touch-callout:none;padding:0;font-size:18px;font-weight:800;opacity:.92;width:76px;height:76px}#thumbs #fireBtn{width:98px;height:98px;font-size:23px;background:#FF6B57}
+#thumbs #aimBtn[aria-pressed=true]{background:var(--sun)}
+#toyBtn{display:flex;align-items:center;gap:12px;text-align:left;padding:6px 16px 6px 10px;min-height:66px;border-bottom:9px solid var(--c)}
+#toyBtn b{display:block;font-size:18px;font-weight:800;line-height:1.1}#toyAmmo{font-weight:500}
+#toyPic{width:92px;height:50px;display:block}
+.pic{display:flex;width:100%;height:100%;align-items:center;justify-content:center;filter:drop-shadow(1px 2px 0 #0006)}
+.pic img{max-width:100%;max-height:100%}
+#now b{font-weight:800}#toyBtn,#slow{white-space:nowrap}#slow[aria-pressed=true]{background:var(--sun)}
+#cross{position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;left:50%;top:50%;transition:opacity .12s}
+#yd{position:fixed;left:50%;top:calc(50% + min(15vh,90px));transform:translateX(26px);color:#fff;font-weight:700;font-size:16px;text-shadow:0 0 3px #1b1620,0 0 3px #1b1620,0 1px 2px #1b1620;pointer-events:none;opacity:0;z-index:1}
+body.cine #yd,body.cine #grab{visibility:hidden}
+#grab,#tip{color:#fff;background:#14181ce0;padding:8px 16px;pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;text-align:center}
+#grab{top:58%;display:none}
+body.free.ready:not(.touch) #grab{display:block}body.free #c{cursor:pointer}
+body.free.ready:not(.touch) #tip,body.aim #grab{opacity:0}
+body.shot>:not(#c):not(#scope):not(#sight){visibility:hidden!important}
+.key{display:inline-block;min-width:22px;padding:0 5px;margin-left:8px;border:2px solid #000;background:#fff;font:700 13px/18px Rubik,sans-serif;text-align:center}body.touch .key{display:none}
+#sight{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;opacity:0;--k:#fff}
+#sight.lit{--k:#ffe14a}
+#sight .o{fill:none;stroke:#1b1620;stroke-width:6;stroke-linecap:round}
+#sight .i{fill:none;stroke:var(--k);stroke-width:2.6;stroke-linecap:round}
+#sight .dot{fill:#e8432e;stroke:#1b1620;stroke-width:1.5}#sight.lit .dot{r:5px;fill:#ffe14a}
+#scope{--r:max(46vmin,34vmax);position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at center,transparent calc(var(--r) - 3px),#1b1620 var(--r),#1b1620 calc(var(--r) + 3px),#b98a58 calc(var(--r) + 5px),#8f6638 calc(var(--r) + 26px),#1b1620 calc(var(--r) + 28px),#3a2418)}
+#say{position:fixed;left:50%;top:calc(74px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--paper);border:3px solid #000;box-shadow:3px 3px 0 #000;padding:8px 18px;font-weight:700;text-align:center;width:max-content;max-width:92vw;opacity:0;transition:opacity .25s;pointer-events:none;z-index:4}
+#say.on{opacity:1}
+#tip{bottom:104px;transition:opacity .4s}
+#tip.off,body.aim #tip{opacity:0}
+.panel{position:fixed;inset:0;background:#14181cb0;padding:14px;overflow:auto;z-index:5;display:flex;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.panel[hidden]{display:none}
+.panel>div{margin:auto;width:100%;max-width:960px;background:var(--paper);border:3px solid #000;box-shadow:5px 5px 0 #000;zoom:var(--ml-zoom,1)}
+.head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--beige);border-bottom:3px solid #000}.head h1{flex:1 1 auto;font-size:24px;margin:0}
+.in{padding:14px 16px 18px}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 12px}
+#grid button{display:grid;grid-template-rows:62px auto auto auto;justify-items:center;gap:4px;padding:8px 8px 7px;background:#fff;border-bottom:9px solid var(--c)}
+#grid button[aria-pressed=true]{background:var(--c)}
+#grid b{font-size:16px;font-weight:800;line-height:1.1}
+#grid .am{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;line-height:1.15;min-height:28px}
+#grid .am img{width:44px;height:28px;border:2px solid #000}
+.bars{display:grid;gap:3px;width:100%}.bar{display:flex;align-items:center;gap:6px;font-size:12px}.bar i{font-style:normal;font-weight:500;flex:0 0 72px;text-align:left;white-space:nowrap}
+.bar u{flex:1;height:9px;border:2px solid #000;background:linear-gradient(90deg,var(--ink) calc(var(--v)*10%),#fff 0)}.bar.joke u{background:linear-gradient(90deg,#FF6B57 calc(var(--v)*10%),#fff 0)}
+#now{display:none}
+#list h2{font-size:18px;margin:0 0 4px}#list p{margin:0 0 10px}
+#list ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+#list li{background:#fff;border:2px solid #000;padding:7px 11px;font-weight:400}#list li b{display:block;font-weight:700}
+#list li.got{background:#80FF84}
+#places{background:#22AA3A;z-index:6}#places>div{max-width:1080px}
+#places .head h1{font-size:clamp(24px,4.4vw,40px);font-weight:900;letter-spacing:-.02em}#places .lede{margin:0 0 12px;font-size:16px}
+#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#cards button{display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:0 0 10px;background:#fff}
+#cards button>b,#cards .ln,#cards .cnt{margin:0 10px}#cards b{font-size:19px;font-weight:800;margin-top:9px!important}#cards .ln{font-weight:400;font-size:14px;margin:3px 10px 8px;flex:1}#cards .cnt{font-size:14px}
+#cards .shot{display:block;aspect-ratio:8/5;border-bottom:3px solid #000;background:repeating-linear-gradient(-45deg,var(--beige) 0 14px,#fff 14px 28px);overflow:hidden;position:relative}#cards img{width:100%;height:100%;object-fit:cover;display:block}
+#cards i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-6deg);background:var(--sun);border:3px solid #000;padding:4px 10px;font-style:normal;white-space:nowrap}
+#cards button:disabled{cursor:default;box-shadow:none;color:#4A4F55}
+#version{margin:12px 0 0;font-size:13px;color:#4A4F55}
+body.cine #dock,body.cine #thumbs,body.cine .top,body.cine #cross,body.cine #tip,body.cine #sight,body.cine #scope{visibility:hidden}
+body.cine::before,body.cine::after{content:'';position:fixed;left:0;right:0;height:7vh;background:#000;z-index:2}
+body.cine::before{top:0}body.cine::after{bottom:0}
+@media(min-width:1000px){#pick>div{max-width:1190px}#grid{grid-template-columns:repeat(6,minmax(0,1fr))}#grid button{grid-template-rows:78px auto auto auto;padding:10px 9px 9px}}
+@media(min-width:1000px){html.ml-tv #grid,html.ml-text-large #grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){#cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:620px){#dock{right:calc(10px + env(safe-area-inset-right));gap:8px}#toyBtn{min-width:0;flex:0 1 auto;gap:8px;padding-left:7px;padding-right:9px}#toyBtn b{font-size:16px}#toyAmmo{font-size:12.5px}#slow{padding-left:9px;padding-right:9px;flex:none;font-size:14px}#toyBtn span{min-width:0;overflow:hidden;text-overflow:ellipsis}#thumbs{bottom:calc(104px + env(safe-area-inset-bottom))}body.touch #tip{bottom:222px}#toyPic{width:62px;height:40px;flex:none}
+.panel{padding:8px 11px 11px 8px}.in{padding:10px}#grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 8px}#grid button{grid-template-rows:46px auto;padding:6px 3px 5px}#grid b{font-size:13.5px}
+#grid .am,#grid .bars{display:none}#now{display:grid;grid-template-columns:1fr;gap:6px;border:2px solid #000;background:#fff;padding:8px 10px;margin-bottom:10px}#now .bars{grid-template-columns:1fr 1fr;gap:5px 12px}#cards .ln{font-size:13px}#cards b{font-size:16px}}
+@media(max-height:430px){#say{top:8px}.panel{padding:6px 10px 10px 6px}.in{padding:8px 10px 10px}.head{padding:5px 8px;flex-wrap:nowrap}.head h1{font-size:18px}.head button{min-height:38px;padding:4px 9px;font-size:13.5px}#list .head h1{display:none}
+#grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}#grid button{grid-template-rows:32px auto;gap:2px;padding:3px 2px;border-bottom-width:6px;min-height:0}#grid b{font-size:12.5px}#grid .am,#grid .bars{display:none}
+#now{display:flex;align-items:center;gap:10px;border:2px solid #000;background:#fff;padding:4px 8px;margin-bottom:7px}#now b{white-space:nowrap;flex:none}#now .bars{flex:1}#now .bars{grid-template-columns:repeat(4,1fr);gap:8px}#now .bar{font-size:11px;flex-direction:column;align-items:stretch;gap:1px}#now .bar i{flex:none}#now .bar u{flex:none}
+#toyPic{width:58px;height:32px}#toyBtn{min-height:50px;padding:3px 12px 3px 8px;border-bottom-width:6px}#toyBtn b{font-size:15px}#toyAmmo{font-size:12.5px}#tip{bottom:80px;font-size:13px;left:auto;right:8px;transform:none;max-width:210px}#thumbs{bottom:12px}#thumbs button{width:62px;height:62px;font-size:15px}#thumbs #fireBtn{width:80px;height:80px;font-size:19px}body.touch #tip{right:auto;left:10px;bottom:76px}
+#places .lede,#version{display:none}#cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}#cards .shot{aspect-ratio:auto;height:78px}#cards b{font-size:14px;margin-top:5px!important}#cards .ln{font-size:12px;line-height:1.2;margin:2px 10px 4px}#cards .cnt{font-size:12px}#cards button{padding-bottom:6px}}
+body:not(.ready) #dock,body:not(.ready) #thumbs,body:not(.ready) .top,body:not(.ready) #cross,body:not(.ready) #c,body:not(.ready) #grab{visibility:hidden}body:not(.ready) #tip{bottom:48%;font-size:20px}
+.home{font-weight:700;color:var(--ink);white-space:nowrap;padding:10px 4px}.home:focus-visible{outline:3px solid #3DA5F4;outline-offset:2px}.ml-arcade{display:none!important}@media(max-width:900px){.home .wide{display:none}}@media(max-width:480px){#places .head{gap:8px}#places .head h1{flex:1 0 100%}#places .home{font-size:14px;padding:10px 0;margin-right:auto}#places .head button{padding:6px 10px;font-size:14px}}
+</style></head><body>
+<canvas id="c" aria-label="Toy shooting gallery"></canvas>
+<svg id="cross" viewBox="-22 -22 44 44"><circle r="11" fill="none" stroke="#1b1620" stroke-width="5"/><circle r="11" fill="none" stroke="#fff" stroke-width="2.2"/><circle r="2.4" fill="#e8432e"/></svg>
+<svg id="sight" viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidYMid slice"><g class="o"><path d="M-900 0H-14M900 0H14M0-900V-14M0 900V14"/></g><g class="i"><path d="M-900 0H-14M900 0H14M0-900V-14M0 900V14M-60-7V7M-120-10v20M60-7V7M120-10v20M-7 60H7M-10 120h20"/></g><circle class="dot" r="3.2"/></svg><div id="yd"></div>
+<div id="scope"></div>
+<div class="top"><button id="menuBtn"><b>Menu</b><span id="finds"></span><span class="key">L</span></button></div>
+<div id="grab">Click to start. Left button fires, right button aims. Esc gives your mouse back.</div><div id="tip"></div><div id="say" role="status"></div>
+<div id="thumbs"><button id="aimBtn" aria-pressed="false">Aim</button><button id="fireBtn">Fire</button></div>
+<div id="dock"><button id="toyBtn" aria-haspopup="dialog"><span id="toyPic"></span><span><b id="toyName"></b><span id="toyAmmo"></span></span><span class="key">T</span></button><button id="slow" aria-pressed="false">Slow-mo: <span id="slowSt">off</span><span class="key">F</span></button></div>
+<div id="pick" class="panel" role="dialog" aria-label="Pick a toy" hidden><div><div class="head"><h1>Pick a toy</h1><button id="pickX" data-ml-back>Close</button></div><div class="in"><div id="now"></div><div id="grid"></div></div></div></div>
+<div id="list" class="panel" role="dialog" aria-label="Menu" hidden><div><div class="head"><h1 id="where">Menu</h1><button id="close" class="go" data-ml-back data-ml-default></button><button id="restock"></button><button type="button" data-ml-help>How to play</button><button type="button" data-ml-settings>Settings</button><button id="leave">Pick a place</button></div>
+<div class="in"><h2>Things to find</h2><p>None of these are required. Shoot whatever you like.</p><ol id="ol"></ol></div></div></div>
+<div id="places" class="panel"><div><div class="head"><h1>Shoot the Scenery</h1><a class="home" href="https://memoryleakgames.com/"><span aria-hidden="true">&#9664;</span> <span class="wide">More games at </span>MemoryLeak</a><button type="button" data-ml-help>How to play</button><button type="button" data-ml-settings>Settings</button></div>
+<div class="in"><p class="lede">Twelve toys. Unlimited shots. Pick a place and be unreasonable in it.</p><div id="cards"></div><p id="version"></p></div></div></div>
+<script src="js/input.js"></script><script src="js/menus.js"></script><script src="js/save.js"></script>
+<script type="module" src="game.js"></script>
+<script src="https://memoryleakgames.com/brand/arcade-bar.js" data-mode="corner" defer></script>
+<script src="https://memoryleakgames.com/brand/home-screen-tip.js" defer></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "4a791e67596e4e0abd8a92e2fd5c1e85"}'></script>
+</body></html>
