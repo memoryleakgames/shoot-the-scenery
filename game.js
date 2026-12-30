@@ -497,6 +497,13 @@ function shotMesh(t, i = 0) {
   const key = t.art+(t.pellets ? i%6 : ''), p = protos[key] ||= (() => { const g = group(AMMO[t.art](i)); g.children[0].traverse(m => { if (m.isMesh) m.castShadow = true; }); if (t.trail) g.add(trailMesh(t.trail,t.art === 't_sniper' ? 7 : 2.6,t.art === 't_sniper' ? .13 : .11)); return g; })();
   return p.clone();
 }
+// a sniper bullet that meets something it can't go through flattens against it, hangs there a moment, then drops
+const mashed = () => { const m = print('a_slug',undefined,THIN); m.side = T.DoubleSide; const k = lathe([[0,.002],[.004,.09],[.02,.17],[.055,.215],[.1,.225],[.125,.205],[.13,.15],[.15,.122],[.2,.116],[.255,.115],[.262,.106],[.29,.106],[.297,.115],[.36,.114],[.45,.092],[.451,.001]],m), a = k.geometry.attributes.position;
+  for (let i=0;i<a.count;i++) { const f = clamp((a.getZ(i)+.15)/.09,0,1); if (!f) continue; const w = Math.atan2(a.getY(i),a.getX(i)), e = 1+f*(.13*Math.cos(w*5)+.05*Math.sin(w*3+1)); a.setXYZ(i,a.getX(i)*e,a.getY(i)*e,a.getZ(i)-f*.035*Math.cos(w*5)*Math.min(1,Math.hypot(a.getX(i),a.getY(i))*6)); } k.geometry.computeVertexNormals(); k.castShadow = true; return group(k); };
+let mashedOne = null;
+function mash(p, at, n) { mashedOne ||= mashed(); p.flat = {hold:cine ? .1 : .35, t:0, turn:0, n:n.clone()}; p.spent = 1; p.thru = p.left = 0; p.offset = null; p.k0 = p.far0 = 0; p.pos.copy(at).addScaledVector(n,.03); p.vel.copy(n).multiplyScalar(1.1); p.vel.x += rnd(-.4,.4); p.mesh.clear(); p.mesh.add(mashedOne.clone()); p.mesh.visible = true; p.mesh.scale.setScalar(1); p.mesh.lookAt(tmp.copy(p.pos).sub(p.flat.n)); place(p); }
+function lay(p) { const f = p.flat, b = p.mesh.children[0]; const k = Math.min(1,f.t/(cine ? .012 : .06)); b.scale.set(.5+.5*k,.5+.5*k,1.9-.9*k); // squashes as it lands
+  if (p.rest) { p.mesh.position.y += .16; tmp.set(-f.n.x,0,-f.n.z); if (tmp.lengthSq() < .05) tmp.set(.8,0,-.6); p.mesh.lookAt(tmp.add(p.mesh.position)); b.rotation.set(-.26,0,p.roll); } else b.rotation.x = f.turn; }
 let SKYZ = 204.5, SKYX = 149.5;
 // nearest thing along a segment. Cutouts are tested against their real outline, holes included.
 function trace(a, b, skip, p) {
@@ -583,12 +590,12 @@ const SIZE0 = {t_pistol:.32,t_six:.18,t_belt:.17,t_sniper:.36,t_disc:.46,t_band:
 // +z points down range: a positive roll is clockwise from behind, like a rifled barrel. A negative flip is backspin. Six-barrel balls each get their own way round.
 // Everything here only turns during slow motion, apart from the arrow, whose lazy roll is always on.
 const ROLL = {t_sniper:7, t_rifle:8.5, t_pistol:6, t_six:5, t_bow:2.6, t_disc:3, t_band:4.5}, TUMBLE = [[-1,0,0],[.3,1,.2],[1,.2,-.3],[-.4,-1,.3],[-.6,.5,1],[.7,-.6,-.8]].map(a => v3(...a).normalize());
-function place(p) { p.mesh.position.copy(p.pos); if (p.k0) { const f = p.pos.distanceTo(p.start)/5; p.mesh.scale.setScalar(p.k0+(1-p.k0)*Math.min(1,f)); if (f >= 1) p.k0 = 0; } if (p.offset && !p.rest) { const k = 1-p.pos.distanceTo(p.start)/9; if (k > 0) p.mesh.position.addScaledVector(p.offset,k); else p.offset = null; } if (p.far0) { p.mesh.visible = p.pos.distanceTo(p.start) > 12 || !!p.rest || !!cine; if (p.mesh.visible) p.far0 = 0; } if (!p.rest) { tmp.copy(p.pos).add(p.vel); if (p.vel.lengthSq() > .5) p.mesh.lookAt(tmp); const b = p.mesh.children[0], a = p.toy.art; if (a === 't_disc') { b.rotation.set(0,p.spin+p.roll,.22,'ZYX'); } else if (a === 't_sniper' || a === 't_rifle') b.rotation.z = p.roll; else if (a === 't_bow') b.rotation.z = p.roll+p.spin*.2; else if (a === 't_pistol') b.rotation.x = -p.roll; else if (a === 't_six') { if (p.roll) b.quaternion.setFromAxisAngle(TUMBLE[p.n%6],p.roll); } else if (a === 't_belt') b.rotation.set(p.spin*1.3,p.spin*.8,0); else if (a === 't_sling') b.rotation.x = p.spin*.7; else if (a === 't_pop') b.rotation.x = p.spin*.4; else if (a === 't_soda') { b.rotation.x = p.fizz > 0 ? 1.57 : p.spin*.6; } else if (a === 't_band') { const w = p.spin*2.2+p.roll*1.6; b.scale.set(1+.35*Math.sin(w),1,1-.22*Math.sin(w)); b.rotation.set(Math.sin(p.roll*.9)*.35,Math.sin(p.roll*.6)*.25,p.spin*.5+p.roll*.5); } }
+function place(p) { p.mesh.position.copy(p.pos); if (p.flat) return lay(p); if (p.k0) { const f = p.pos.distanceTo(p.start)/5; p.mesh.scale.setScalar(p.k0+(1-p.k0)*Math.min(1,f)); if (f >= 1) p.k0 = 0; } if (p.offset && !p.rest) { const k = 1-p.pos.distanceTo(p.start)/9; if (k > 0) p.mesh.position.addScaledVector(p.offset,k); else p.offset = null; } if (p.far0) { p.mesh.visible = p.pos.distanceTo(p.start) > 12 || !!p.rest || !!cine; if (p.mesh.visible) p.far0 = 0; } if (!p.rest) { tmp.copy(p.pos).add(p.vel); if (p.vel.lengthSq() > .5) p.mesh.lookAt(tmp); const b = p.mesh.children[0], a = p.toy.art; if (a === 't_disc') { b.rotation.set(0,p.spin+p.roll,.22,'ZYX'); } else if (a === 't_sniper' || a === 't_rifle') b.rotation.z = p.roll; else if (a === 't_bow') b.rotation.z = p.roll+p.spin*.2; else if (a === 't_pistol') b.rotation.x = -p.roll; else if (a === 't_six') { if (p.roll) b.quaternion.setFromAxisAngle(TUMBLE[p.n%6],p.roll); } else if (a === 't_belt') b.rotation.set(p.spin*1.3,p.spin*.8,0); else if (a === 't_sling') b.rotation.x = p.spin*.7; else if (a === 't_pop') b.rotation.x = p.spin*.4; else if (a === 't_soda') { b.rotation.x = p.fizz > 0 ? 1.57 : p.spin*.6; } else if (a === 't_band') { const w = p.spin*2.2+p.roll*1.6; b.scale.set(1+.35*Math.sin(w),1,1-.22*Math.sin(w)); b.rotation.set(Math.sin(p.roll*.9)*.35,Math.sin(p.roll*.6)*.25,p.spin*.5+p.roll*.5); } }
   const tr = p.mesh.children[1]; if (tr) tr.visible = !cine && !p.rest && !p.spent && p.pos.distanceTo(p.start) > (p.toy.art === 't_sniper' ? 5 : 1.5); }
 function moveShots(dt) {
   for (let i=shots.length-1;i>=0;i--) {
     const p = shots[i]; p.age += dt; if (p.held?.going) { p.held = null; p.rest = 0; p.spent = 1; p.age = 10; p.vel.set(0,0,0); } if (p.perch && !p.perch.up) { p.perch = null; p.rest = 0; p.spent = 1; p.age = 10; p.vel.set(0,0,0); } if (p.fizz > 0 && p.mesh.parent === scene) fizzle(p,dt); if (p.age > (p.toy.water ? 3 : 14)) p.dead = 1;
-    let left = p.late || dt; p.late = 0; if (p.toy.water) p.mesh.visible = !!cine && cine.p === p; const prev = v3(0,0,0);
+    let left = p.late || dt; if (p.flat) { p.flat.t += dt; if (p.flat.t < p.flat.hold) left = 0; else if (!p.rest) p.flat.turn -= dt*7; } p.late = 0; if (p.toy.water) p.mesh.visible = !!cine && cine.p === p; const prev = v3(0,0,0);
     while (left > 1e-6 && !p.rest && !p.dead) { const h = Math.min(left,1/60); left -= h; stepShot(p,h); p.spin += h*14; if (cine && ROLL[p.toy.art]) p.roll += h*ROLL[p.toy.art]/cine.pace; prev.copy(p.pos); p.pos.addScaledVector(p.vel,h);
       if (!p.spent && !p.toy.water) for (const r of ropes) if (!r.gone && segDist(prev,p.pos,r.a,r.b) < .2) r.cut();
       if (p.toy.blast) for (const c of cuts) if (c.on && c.kind !== 'fixed' && !p.dead) { tmp.copy(c.pos); tmp.y += c.g.y0+c.g.h*.5; if (c.g.h < 2 && tmp.distanceTo(p.pos) < .4+c.g.h*.35) hit(p,{c,x:0,y:c.g.y0+c.g.h*.5,p:p.pos.clone()}); } // a fat ball does not need to be neat
@@ -649,7 +656,7 @@ function hit(p, q) {
     if (t.water) { p.dead = 1; splash(p,q); return; }
     if (t.stick) { sound('stick',q.p); p.rest = 1; p.age = -30; p.pos.copy(q.p); p.mesh.position.copy(q.p); c.mesh.attach(p.mesh); return; }
     if (t.hole && p.thru-- > 0) { p.flew = 1; p.vel.multiplyScalar(t.thru > 3 ? .93 : .72); return; }
-    const w = dir.clone(); p.pos.copy(q.p).addScaledVector(dir,-.06); p.vel.reflect(tmp.set(0,0,1).transformDirection(c.mesh.matrixWorld)).multiplyScalar(.22); p.vel.y += 1; p.spent = 1; return;
+    if (t.mode === 'scope') return mash(p,q.p,tmp.set(0,0,q.back ? -1 : 1).transformDirection(c.mesh.matrixWorld)); const w = dir.clone(); p.pos.copy(q.p).addScaledVector(dir,-.06); p.vel.reflect(tmp.set(0,0,1).transformDirection(c.mesh.matrixWorld)).multiplyScalar(.22); p.vel.y += 1; p.spent = 1; return;
   }
   if (q.c) { p.skip.add(q.c); p.flew = 1; return; }
   if (cine && cine.p === p && !cine.at) impactCine(q.p,p,q.ball ? {g:{h:q.ball.r*2},kind:'free'} : null);
@@ -657,7 +664,7 @@ function hit(p, q) {
     const b = q.ball, pw = t.mode === 'charge' && !t.even ? .4+.6*p.power : 1; yard.struck(b,p,q.p,dir,t.push*pw*Math.min(1,p.vel.length()/t.speed+.3));
     if (t.blast) { blast(q.p.clone().addScaledVector(q.n,.2),t.blast,p); return; } if (t.water) { p.dead = 1; splash(p,q); return; } sound('punch',q.p);
     if (t.stick) { sound('stick',q.p); p.rest = 1; p.age = -30; p.pos.copy(q.p); p.mesh.position.copy(q.p); b.mesh.attach(p.mesh); return; }
-    p.pos.copy(q.p).addScaledVector(q.n,.06); p.vel.reflect(q.n).multiplyScalar(p.left > 0 ? .7 : .3); if (p.left > 0) p.left--; else p.spent = 1; return;
+    if (t.mode === 'scope') return mash(p,q.p,q.n); p.pos.copy(q.p).addScaledVector(q.n,.06); p.vel.reflect(q.n).multiplyScalar(p.left > 0 ? .7 : .3); if (p.left > 0) p.left--; else p.spent = 1; return;
   }
   if (q.tank && !p.spent) { if (t.hole && !t.blast && !t.soda) { if (S.tower.hole(q,t.hole*(t.mode === 'charge' ? .6+.4*p.power : 1)*1.7)) leak(q.l); burst(q.p,new T.Color('#4a92d6'),t.pellets || t.mode === 'auto' ? 2 : 5,dir); sound('punch',q.p); p.dead = 1; return; } if (t.stick) { sound('stick',q.p); p.rest = 1; p.pos.copy(q.p); place(p); p.held = S.tower; return; } }
   if (t.blast && !p.spent) { if (q.sky) hitSky(p,q); blast(q.p.clone().addScaledVector(q.n,.3),t.blast,p); return; }
@@ -672,7 +679,7 @@ function hit(p, q) {
   else if (q.wall && !q.ground && t.hole && !p.spent && !p.left) { scar(q.p,q.n,t.hole*1.15); burst(q.p,CARD,t.pellets ? 2 : 6); sound('punch',q.p); p.dead = 1; return; } // house sides are cardboard too
   else if (q.ground && !p.spent && !t.pellets) puff(q.p.clone(),v3(rnd(-.4,.4),1,.4),t.mode === 'auto' ? .22 : .4,.6);
   p.pos.copy(q.p).addScaledVector(q.n,.05); if (!p.spent) sound('tick',q.p);
-  if (t.stick && !p.spent) { sound('stick',q.p); p.rest = 1; p.pos.copy(q.p); place(p); return; }
+  if (t.stick && !p.spent) { sound('stick',q.p); p.rest = 1; p.pos.copy(q.p); place(p); return; } if (t.mode === 'scope' && !p.spent) return mash(p,q.p,q.n);
   const vn = p.vel.dot(q.n), live = p.left > 0 && !p.spent; p.vel.addScaledVector(q.n,-(1+(live ? .7 : .3))*vn).multiplyScalar(live ? .8 : .45); if (live) { p.left--; p.skip.clear(); } else p.spent = 1;
   if (p.spent && p.vel.length() < .8 && q.n.y > .5) { p.rest = 1; place(p); }
 }
@@ -723,7 +730,7 @@ function toggleSlow() {
 // ---------------------------------------------------------------- aiming and input
 // Hold to aim: the view leans in, the sight comes up, and zy/zp hold the exact direction. Letting go fires.
 // zy and zp are where the camera points, and the crosshair is always the middle of the screen, as in any shooter.
-let zoom = 0, zy = 0, zp = .075, held = false, rmb = false, charge = 0, since = 9, viaTouch = false, holdT = 0, aimT = 0, rush = 0, moved = 0;
+let zoom = 0, zy = 0, zp = .075, held = false, rmb = false, charge = 0, since = 9, viaTouch = false, holdT = 0, aimT = 0, moved = 0;
 const REACH = .86, deg = T.MathUtils.degToRad; // REACH: how far left and right you can look, in radians. A place can set its own `reach`
 let baseFov = 50;
 // on a slow device, draw fewer pixels rather than fewer frames
@@ -734,7 +741,7 @@ addEventListener('resize',() => { resize(); if (P && window.READY && paused()) d
 const isScope = () => TOYS[cur].mode === 'scope';
 // rmb: the sights are up. Drawing the bow, stretching the slingshot or shaking the can leans in too
 const drawn = () => held && TOYS[cur].mode === 'charge', aiming = () => rmb || drawn();
-const aimFov = () => (isScope() ? (cam.aspect < 1 ? 10 : 7) : baseFov*.68)+rush*(isScope() ? 16 : 6);
+const aimFov = () => isScope() ? (cam.aspect < 1 ? 10 : 7) : baseFov*.68;
 const ease = () => zoom*zoom*(3-2*zoom);
 function homeCam() { cam.position.copy(HOME); cam.rotation.order = 'YXZ'; cam.rotation.set(zp,zy,0); cam.fov = baseFov+(aimFov()-baseFov)*ease(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
 const aimDir = () => new T.Vector3(0,0,-1).applyEuler(new T.Euler(zp,zy,0,'YXZ'));
@@ -762,17 +769,17 @@ function aimUp(e) { if (aimNew && rmb && (e && e.timeStamp || performance.now())
 function nudge(dx,dy) { const k = deg(cam.fov)*1.1; turn(-dx*k,dy*k); } // keys and sticks, in screen shares
 function turn(y,p) { zy = clamp(zy+y,-(P?.reach||REACH),P?.reach||REACH); zp = clamp(zp+p,-.42,.7); swayX += y; swayY += p; }
 const looked = d => { if (following()) { followMove += d; if (followMove > 60) { followT = 0; follow = null; } } };
-// slow drags are precise. Quick ones swing the view a long way and pull the scope's zoom back while they last.
+// slow drags are precise. Quick ones swing the view a long way. The zoom never moves while you drag: only Aim changes it.
 let dragAt = 0, speed = 0, swayX = 0, swayY = 0;
 function drag(dx,dy) {
   const now = performance.now(), ms = Math.max(4,Math.min(60,now-dragAt)); dragAt = now; const d = Math.hypot(dx,dy); speed += (d/ms-speed)*.4; moved += d; looked(d);
  
-  const on = aiming(), k = LOOK[save.look ?? 1][1]*deg(cam.fov)/innerHeight*1.25*(1+Math.min(on && isScope() ? 8 : 3,Math.max(0,speed-.2)*(on && isScope() ? 6 : 1.6))); if (on) rush = Math.min(1,Math.max(rush,(speed-.5)*.9)); turn(-dx*k,-dy*k);
+  const on = aiming(), k = LOOK[save.look ?? 1][1]*deg(cam.fov)/innerHeight*1.25*(1+Math.min(on && isScope() ? 8 : 3,Math.max(0,speed-.2)*(on && isScope() ? 6 : 1.6))); turn(-dx*k,-dy*k);
 }
 function mouseLook(dx,dy) { const k = .0021*LOOK[save.look ?? 1][1]*Math.tan(deg(cam.fov)/2)/Math.tan(deg(50)/2); moved += Math.hypot(dx,dy); looked(Math.hypot(dx,dy)); turn(-dx*k,-dy*k); }
 const LOOK = [['slow',.6],['normal',1],['fast',1.6]];
 function aimStep(dt) {
-  if (performance.now()-dragAt > 90) speed *= Math.exp(-dt*12); rush = Math.max(0,rush-dt*1.6);
+  if (performance.now()-dragAt > 90) speed *= Math.exp(-dt*12);
   if (held) holdT += dt; if (fingers.size) edges(dt);
   if (lockBad && overCanvas && !viaTouch) { const e = (v,m) => v < m*.03 ? -1 : v > m*.97 ? 1 : 0; nudge(e(lx,innerWidth)*dt*.9,-e(ly,innerHeight)*dt*.9); } // the mouse ran out of screen
   followStep(dt); aimT = aiming() ? aimT+dt : 0;
@@ -930,7 +937,7 @@ const menus = ML.menus({ input, screen:() => panel(), table:['look','sights','fi
     <li><b>Aim</b> brings the toy up to your eye. Its sight turns yellow when the shot is lined up with something.</li><li><b>Touch:</b> move a finger to look. Tap or hold still anywhere to fire, then slide to keep aiming. A second finger fires while the first one looks.</li><li><b>Hold fire</b> with the tommy gun, rifle and water blaster to keep going.</li><li><b>The bow, slingshot and soda can</b> work the other way: hold fire to get ready, let go to shoot.</li><li>The bow and slingshot have extra beads for far shots.</li><li><b>Mouse:</b> move to look, left button fires, right button aims. Click it again to stop, or hold it. The wheel swaps toys and Esc frees the mouse.</li><li><b>Keyboard:</b> the number row picks a toy, and R twice puts everything back.</li></ul>`,
   extra:() => { const d = document.createElement('div'); d.className = 'ml-settings'; d.style.marginTop = '12px'; d.append(radios('Effects','fx',[['real','Realistic'],['card','Cardboard (lighter)']],real() ? 'real' : 'card',v => { save.fx = v; store(); }),radios('Distance haze','air',[['on','On'],['off','Off']],save.air === 'off' ? 'off' : 'on',v => { save.air = v; airShow(v === 'on'); store(); }),radios('Look speed','look',LOOK.map((l,i) => [String(i),l[0][0].toUpperCase()+l[0].slice(1)]),save.look ?? 1,v => { save.look = +v; store(); })); return d; },
   apply:() => { level(); calm = shared.reducedMotion(); }, beforeOpen:() => { if (P && !panel()) openList(true); } });
-$('version').textContent = 'Version 1.0. Sounds are cut from real recordings by Joseph Sardin, BigSoundBank.com (CC0).';
+$('version').textContent = 'Version 1.1. Sounds are cut from real recordings by Joseph Sardin, BigSoundBank.com (CC0).';
 
 // ---------------------------------------------------------------- pick a place
 function fillPlaces() {
